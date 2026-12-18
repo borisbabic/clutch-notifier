@@ -8,7 +8,7 @@ A Linux service that monitors live NBA games for "clutch" situations and sends d
 - **Clutch Detection**: Automatically identifies games in the 4th quarter or Overtime with:
   - ≤ 5 points score differential.
   - ≤ 5 minutes remaining on the clock.
-- **Stream Integration**: Maps games to [streamed.pk](https://streamed.pk) and provides a clickable notification to open the stream.
+- **Stream Integration**: Maps games to [ppv.st](https://ppv.st) and provides a clickable notification to open the stream.
 - **Nix Support**: Provides a Flake with NixOS and Home Manager modules for easy installation and management.
 - **Smart Notifications**: Uses D-Bus for interactive notifications and prevents duplicate alerts for the same game.
 

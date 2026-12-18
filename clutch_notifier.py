@@ -14,8 +14,8 @@ POLL_INTERVAL = int(os.environ.get("CLUTCH_POLL_INTERVAL", 60))
 STATE_FILE = os.path.expanduser(os.environ.get("CLUTCH_STATE_FILE", "~/.cache/clutch_notifier_state.json"))
 
 ESPN_API_URL = "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard"
-STREAMED_API_URL = "https://streamed.pk/api/matches/basketball"
-WATCH_BASE_URL = "https://streamed.pk/watch/"
+PPV_BASE_URL = "https://ppv.st/live/nba/"
+PPV_FALLBACK_URL = "https://ppv.st/"
 
 # Shared D-Bus objects for notifications
 try:
@@ -34,30 +34,16 @@ except Exception as e:
     print(f"Warning: Could not initialize D-Bus notifications: {e}")
     notifications = None
 
-def get_streamed_matches():
-    try:
-        resp = requests.get(STREAMED_API_URL, timeout=10)
-        resp.raise_for_status()
-        return resp.json()
-    except Exception as e:
-        print(f"Error fetching Streamed.pk matches: {e}")
-        return []
-
-def find_stream_url(streamed_matches, team1_short, team2_short):
+def build_stream_url(event, game_day):
     """
-    Very crude mapping based on team names in the title.
-    ESPN usually provides full names, or abbreviations.
-    Streamed.pk titles look like "Phoenix Suns vs Philadelphia 76ers".
+    Builds a ppv.st URL like https://ppv.st/live/nba/2026-12-17/atl-den
+    from the ESPN shortName ("ATL @ DEN") and the US game day.
     """
-    # Normalize team names for matching
-    t1 = team1_short.lower()
-    t2 = team2_short.lower()
-    
-    for match in streamed_matches:
-        title = match.get("title", "").lower()
-        if t1 in title and t2 in title:
-            return f"{WATCH_BASE_URL}{match['id']}"
-    return None
+    short_name = event.get("shortName", "")
+    if not short_name or not game_day:
+        return PPV_FALLBACK_URL
+    slug = short_name.lower().replace(" @ ", "-")
+    return f"{PPV_BASE_URL}{game_day}/{slug}"
 
 def send_notification(game_title, score_text, url):
     """
@@ -106,8 +92,9 @@ def check_for_clutch():
         print(f"Error fetching ESPN data: {e}")
         return
 
-    streamed_matches = get_streamed_matches()
-    
+    # US date of the scoreboard (e.g. "2026-12-17"); event["date"] is UTC and can roll over
+    game_day = data.get("day", {}).get("date")
+
     events = data.get("events", [])
     for event in events:
         status_type = event.get("status", {}).get("type", {})
@@ -155,10 +142,7 @@ def check_for_clutch():
                 game_title = f"{team2_name} @ {team1_name}" # Away @ Home
                 score_text = f"{score2} - {score1} ({event['status']['displayClock']} {period}Q)"
                 
-                url = find_stream_url(streamed_matches, competitors[0]['team']['location'], competitors[1]['team']['location'])
-                if not url:
-                    # Fallback to general schedule if specific link not found
-                    url = "https://streamed.pk/schedule"
+                url = build_stream_url(event, game_day)
                 
                 send_notification(game_title, score_text, url)
                 state[game_id] = True
